@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- בסיס האם - Mother Base (ghost pen) -->
+  <rect x="2" y="8" width="28" height="20" rx="2" fill="none" stroke="#ff88aa" stroke-width="2"/>
+  <line x1="10" y1="8" x2="22" y2="8" stroke="#ff88aa" stroke-width="3"/>
+  <!-- Door -->
+  <line x1="12" y1="8" x2="20" y2="8" stroke="#FFB8FF" stroke-width="2" stroke-dasharray="2 2"/>
+  <!-- Interior glow -->
+  <circle cx="16" cy="20" r="4" fill="#ff88aa" opacity="0.2"/>
+</svg>

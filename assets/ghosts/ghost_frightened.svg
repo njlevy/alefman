@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Frightened ghost - blue, vulnerable -->
+  <path d="M3 30 L3 14 A13 13 0 0 1 29 14 L29 30 L24 25 L19 30 L16 26 L13 30 L8 25 Z" fill="#2244DD"/>
+  <circle cx="11" cy="13" r="2.5" fill="#FFB8B8"/>
+  <circle cx="21" cy="13" r="2.5" fill="#FFB8B8"/>
+  <!-- Wavy mouth -->
+  <path d="M8 21 L11 19 L14 21 L17 19 L20 21 L23 19" stroke="#FFB8B8" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+</svg>

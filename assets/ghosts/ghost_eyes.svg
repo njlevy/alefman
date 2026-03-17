@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Ghost eyes only - returning to base after being eaten -->
+  <ellipse cx="11" cy="14" rx="4" ry="5" fill="#FFF"/>
+  <ellipse cx="21" cy="14" rx="4" ry="5" fill="#FFF"/>
+  <circle cx="13" cy="15" r="2.5" fill="#FF0000"/>
+  <circle cx="23" cy="15" r="2.5" fill="#FF0000"/>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- נקודת מבט - Viewpoint dot -->
+  <circle cx="16" cy="16" r="4" fill="#ffcc66"/>
+  <circle cx="16" cy="16" r="6" fill="none" stroke="#ffcc66" stroke-width="0.5" opacity="0.4"/>
+</svg>

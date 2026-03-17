@@ -1,0 +1,1706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ALEFMAN</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0a;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Press Start 2P', monospace;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* CRT scanline overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  #hud {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 800px;
+    padding: 12px 0;
+    color: #e8e8e8;
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+
+  #hud .score-label { color: #888; font-size: 8px; margin-bottom: 4px; }
+  #hud .score-value { color: #FFD700; font-size: 14px; text-shadow: 0 0 12px rgba(255,215,0,0.6); }
+  #hud .lives-display { display: flex; gap: 6px; align-items: center; }
+  #hud .life-icon {
+    width: 16px; height: 16px;
+    background: #FFD700;
+    border-radius: 50%;
+    position: relative;
+    box-shadow: 0 0 8px rgba(255,215,0,0.4);
+  }
+  #hud .life-icon::after {
+    content: '';
+    position: absolute;
+    top: 0; right: 0;
+    width: 0; height: 0;
+    border-left: 8px solid transparent;
+    border-top: 5px solid #0a0a0a;
+    border-bottom: 5px solid #0a0a0a;
+  }
+  #hud .level-display { color: #4fc3f7; font-size: 10px; }
+
+  #theme-toggle {
+    background: #1a1a2e;
+    border: 1px solid #333;
+    border-radius: 4px;
+    color: #aaa;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 6px;
+    padding: 6px 10px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: border-color 0.2s;
+  }
+  #theme-toggle:hover { border-color: #4fc3f7; color: #fff; }
+
+  #game-container {
+    position: relative;
+    border: 2px solid #1a1a2e;
+    box-shadow:
+      0 0 40px rgba(30,30,80,0.3),
+      inset 0 0 40px rgba(0,0,0,0.5);
+    border-radius: 4px;
+    width: min(95vw, 900px);
+    height: min(90vh, 900px);
+    background: #000;
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+    image-rendering: auto;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(45deg) scale(0.92);
+  }
+
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,0.75);
+    z-index: 10;
+    transition: opacity 0.3s;
+  }
+
+  #overlay.hidden { opacity: 0; pointer-events: none; }
+
+  #overlay h1 {
+    font-size: 28px;
+    color: #FFD700;
+    text-shadow: 0 0 20px rgba(255,215,0,0.5), 0 4px 0 #b8860b;
+    margin-bottom: 8px;
+    letter-spacing: 6px;
+  }
+
+  #overlay .subtitle {
+    font-size: 9px;
+    color: #888;
+    margin-bottom: 40px;
+    letter-spacing: 2px;
+  }
+
+  #overlay .prompt {
+    font-size: 10px;
+    color: #4fc3f7;
+    animation: blink 1.2s ease-in-out infinite;
+    letter-spacing: 1px;
+  }
+
+  #overlay .game-over-text {
+    font-size: 22px;
+    color: #ff4444;
+    text-shadow: 0 0 20px rgba(255,68,68,0.5);
+    margin-bottom: 20px;
+    letter-spacing: 4px;
+  }
+
+  #overlay .final-score {
+    font-size: 12px;
+    color: #FFD700;
+    margin-bottom: 30px;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* ── ASSET PANEL ── */
+  #app-layout {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    justify-content: center;
+    width: 100%;
+    max-width: 1300px;
+    padding: 0 12px;
+  }
+
+  #asset-panel {
+    width: 260px;
+    min-width: 260px;
+    background: #0d0d1a;
+    border: 1px solid #1a1a3e;
+    border-radius: 6px;
+    font-family: 'Press Start 2P', monospace;
+    max-height: 90vh;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+
+  #asset-panel::-webkit-scrollbar { width: 4px; }
+  #asset-panel::-webkit-scrollbar-track { background: #0d0d1a; }
+  #asset-panel::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+
+  .asset-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    background: #111128;
+    border-bottom: 1px solid #1a1a3e;
+    cursor: pointer;
+    user-select: none;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
+  .asset-panel-header h3 {
+    font-size: 8px;
+    color: #4fc3f7;
+    letter-spacing: 1px;
+    margin: 0;
+  }
+
+  .asset-section {
+    border-bottom: 1px solid #111;
+  }
+
+  .asset-section-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    background: #0f0f20;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .asset-section-header .folder-icon { font-size: 10px; }
+
+  .asset-section-header span {
+    font-size: 7px;
+    color: #888;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .asset-section-header .count {
+    margin-left: auto;
+    font-size: 7px;
+    color: #555;
+  }
+
+  .asset-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .asset-card {
+    background: #111125;
+    border: 1px solid #1a1a3e;
+    border-radius: 4px;
+    padding: 6px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+
+  .asset-card:hover {
+    border-color: #4fc3f7;
+    background: #151530;
+  }
+
+  .asset-card.active {
+    border-color: #FFD700;
+    background: #1a1a20;
+    box-shadow: 0 0 8px rgba(255,215,0,0.15);
+  }
+
+  .asset-card img {
+    width: 40px;
+    height: 40px;
+    image-rendering: auto;
+    display: block;
+    margin: 0 auto 4px;
+  }
+
+  .asset-card .asset-name {
+    font-size: 5px;
+    color: #aaa;
+    letter-spacing: 0.5px;
+    word-break: break-all;
+    line-height: 1.4;
+  }
+
+  .asset-card .asset-file {
+    font-size: 5px;
+    color: #555;
+    margin-top: 2px;
+  }
+
+  .asset-detail {
+    padding: 8px 12px;
+    font-size: 6px;
+    color: #666;
+    border-top: 1px solid #111;
+    line-height: 1.8;
+    display: none;
+  }
+
+  .asset-detail.visible { display: block; }
+  .asset-detail .label { color: #4fc3f7; }
+  .asset-detail .detail-preview {
+    text-align: center;
+    padding: 10px;
+    background: #0a0a15;
+    border-radius: 4px;
+    margin-bottom: 6px;
+  }
+  .asset-detail .detail-preview img { width: 64px; height: 64px; }
+  .asset-detail .path { color: #888; font-size: 5px; word-break: break-all; }
+
+  #game-column {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  #mobile-controls {
+    display: none;
+    margin-top: 20px;
+    gap: 4px;
+  }
+
+  @media (max-width: 700px) or (pointer: coarse) {
+    #mobile-controls {
+      display: grid;
+      grid-template-areas:
+        ". up ."
+        "left . right"
+        ". down .";
+      gap: 6px;
+    }
+    #mobile-controls button {
+      width: 60px; height: 60px;
+      background: #1a1a2e;
+      border: 2px solid #333;
+      border-radius: 8px;
+      color: #aaa;
+      font-size: 22px;
+      font-family: inherit;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    #mobile-controls button:active { background: #2a2a4e; border-color: #4fc3f7; }
+    .up { grid-area: up; }
+    .down { grid-area: down; }
+    .left { grid-area: left; }
+    .right { grid-area: right; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app-layout">
+
+<!-- ── ASSET PANEL ── -->
+<div id="asset-panel">
+  <div class="asset-panel-header" onclick="togglePanel(this)">
+    <h3>ASSETS</h3>
+    <span style="font-size:7px;color:#555;">assets/</span>
+  </div>
+
+  <!-- Pac-Man sprites -->
+  <div class="asset-section">
+    <div class="asset-section-header" onclick="toggleSection(this)">
+      <span class="folder-icon">📁</span>
+      <span>pacman/</span>
+      <span class="count">5</span>
+    </div>
+    <div class="asset-grid">
+      <div class="asset-card active" data-asset="pacman_east" data-path="assets/pacman/pacman_east.svg" data-desc="האני המשתכלל — facing east" onclick="selectAsset(this)">
+        <img src="assets/pacman/pacman_east.svg" alt="pacman east">
+        <div class="asset-name">pacman_east</div>
+        <div class="asset-file">.svg</div>
+      </div>
+      <div class="asset-card" data-asset="pacman_west" data-path="assets/pacman/pacman_west.svg" data-desc="האני המשתכלל — facing west" onclick="selectAsset(this)">
+        <img src="assets/pacman/pacman_west.svg" alt="pacman west">
+        <div class="asset-name">pacman_west</div>
+        <div class="asset-file">.svg</div>
+      </div>
+      <div class="asset-card" data-asset="pacman_north" data-path="assets/pacman/pacman_north.svg" data-desc="האני המשתכלל — facing north" onclick="selectAsset(this)">
+        <img src="assets/pacman/pacman_north.svg" alt="pacman north">
+        <div class="asset-name">pacman_north</div>
+        <div class="asset-file">.svg</div>
+      </div>
+      <div class="asset-card" data-asset="pacman_south" data-path="assets/pacman/pacman_south.svg" data-desc="האני המשתכלל — facing south" onclick="selectAsset(this)">
+        <img src="assets/pacman/pacman_south.svg" alt="pacman south">
+        <div class="asset-name">pacman_south</div>
+        <div class="asset-file">.svg</div>
+      </div>
+      <div class="asset-card" data-asset="pacman_wall_breaker_fifth" data-path="assets/pacman/pacman_wall_breaker_fifth.svg" data-desc="פקמן_שובר_קיר_חמישי — faces screen, smiles" onclick="selectAsset(this)">
+        <img src="assets/pacman/pacman_wall_breaker_fifth.svg" alt="wall breaker">
+        <div class="asset-name">שובר_קיר_חמישי</div>
+        <div class="asset-file">.svg</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ghost sprites -->
+  <div class="asset-section">
+    <div class="asset-section-header" onclick="toggleSection(this)">
+      <span class="folder-icon">📁</span>
+      <span>ghosts/ — האני הכוזב</span>
+      <span class="count">6</span>
+    </div>
+    <div class="asset-grid">
+      <div class="asset-card" data-asset="ghost_blinky" data-path="assets/ghosts/ghost_blinky.svg" data-desc="Blinky — רודף ישיר" onclick="selectAsset(this)">
+        <img src="assets/ghosts/ghost_blinky.svg" alt="blinky">
+        <div class="asset-name">ghost_blinky</div>
+        <div class="asset-file">.svg</div>
+      </div>
+      <div class="asset-card" data-asset="ghost_pinky" data-path="assets/ghosts/ghost_pinky.svg" data-desc="Pinky — מארב" onclick="selectAsset(this)">
+        <img src="assets/ghosts/ghost_pinky.svg" alt="pinky">
+        <div class="asset-name">ghost_pinky</div>
+        <div class="asset-file">.svg</div>
+      </div>
+      <div class="asset-card" data-asset="ghost_inky" data-path="assets/ghosts/ghost_inky.svg" data-desc="Inky — בלתי צפוי" onclick="selectAsset(this)">
+        <img src="assets/ghosts/ghost_inky.svg" alt="inky">
+        <div class="asset-name">ghost_inky</div>
+        <div class="asset-file">.svg</div>
+      </div>
+      <div class="asset-card" data-asset="ghost_clyde" data-path="assets/ghosts/ghost_clyde.svg" data-desc="Clyde — ביישן" onclick="selectAsset(this)">
+        <img src="assets/ghosts/ghost_clyde.svg" alt="clyde">
+        <div class="asset-name">ghost_clyde</div>
+        <div class="asset-file">.svg</div>
+      </div>
+      <div class="asset-card" data-asset="ghost_frightened" data-path="assets/ghosts/ghost_frightened.svg" data-desc="Frightened — רוח מפוחדת" onclick="selectAsset(this)">
+        <img src="assets/ghosts/ghost_frightened.svg" alt="frightened">
+        <div class="asset-name">ghost_frightened</div>
+        <div class="asset-file">.svg</div>
+      </div>
+      <div class="asset-card" data-asset="ghost_eyes" data-path="assets/ghosts/ghost_eyes.svg" data-desc="Eyes — עיניים חוזרות לבסיס" onclick="selectAsset(this)">
+        <img src="assets/ghosts/ghost_eyes.svg" alt="eyes">
+        <div class="asset-name">ghost_eyes</div>
+        <div class="asset-file">.svg</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Items -->
+  <div class="asset-section">
+    <div class="asset-section-header" onclick="toggleSection(this)">
+      <span class="folder-icon">📁</span>
+      <span>items/</span>
+      <span class="count">3</span>
+    </div>
+    <div class="asset-grid">
+      <div class="asset-card" data-asset="dot_viewpoint" data-path="assets/items/dot_viewpoint.svg" data-desc="נקודת מבט — viewpoint dot" onclick="selectAsset(this)">
+        <img src="assets/items/dot_viewpoint.svg" alt="dot">
+        <div class="asset-name">נקודת_מבט</div>
+        <div class="asset-file">.svg</div>
+      </div>
+      <div class="asset-card" data-asset="power_pellet" data-path="assets/items/power_pellet.svg" data-desc="כדור פלא — wonder ball" onclick="selectAsset(this)">
+        <img src="assets/items/power_pellet.svg" alt="power pellet">
+        <div class="asset-name">כדור_פלא</div>
+        <div class="asset-file">.svg</div>
+      </div>
+      <div class="asset-card" data-asset="mother_base" data-path="assets/items/mother_base.svg" data-desc="בסיס האם — ghost pen" onclick="selectAsset(this)">
+        <img src="assets/items/mother_base.svg" alt="mother base">
+        <div class="asset-name">בסיס_האם</div>
+        <div class="asset-file">.svg</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Detail pane -->
+  <div class="asset-detail" id="asset-detail">
+    <div class="detail-preview"><img id="detail-img" src="" alt=""></div>
+    <div><span class="label">NAME: </span><span id="detail-name"></span></div>
+    <div><span class="label">DESC: </span><span id="detail-desc"></span></div>
+    <div class="path" id="detail-path"></div>
+  </div>
+</div>
+
+<!-- ── GAME COLUMN ── -->
+<div id="game-column">
+
+<div id="hud">
+  <div>
+    <div class="score-label">SCORE</div>
+    <div class="score-value" id="score">0</div>
+  </div>
+  <div class="level-display">LEVEL <span id="level">1</span></div>
+  <button id="theme-toggle" onclick="toggleTheme()">THEME: CLASSIC</button>
+  <div>
+    <div class="score-label">LIVES</div>
+    <div class="lives-display" id="lives"></div>
+  </div>
+</div>
+
+<div id="game-container">
+  <canvas id="game"></canvas>
+  <div id="overlay">
+    <h1>ALEFMAN</h1>
+    <div class="subtitle">פקמן פרספקטיבות</div>
+    <div class="prompt">PRESS ANY KEY TO START</div>
+  </div>
+</div>
+
+<div id="mobile-controls">
+  <button class="up" ontouchstart="mobileDir(0,-1)" onclick="mobileDir(0,-1)">&#9650;</button>
+  <button class="left" ontouchstart="mobileDir(-1,0)" onclick="mobileDir(-1,0)">&#9664;</button>
+  <button class="right" ontouchstart="mobileDir(1,0)" onclick="mobileDir(1,0)">&#9654;</button>
+  <button class="down" ontouchstart="mobileDir(0,1)" onclick="mobileDir(0,1)">&#9660;</button>
+</div>
+
+</div><!-- /game-column -->
+</div><!-- /app-layout -->
+
+<script>
+// ── ASSET PANEL LOGIC ──
+function toggleSection(header) {
+  const grid = header.nextElementSibling;
+  if (grid) grid.style.display = grid.style.display === 'none' ? 'grid' : 'none';
+}
+
+function togglePanel(header) {
+  const panel = header.parentElement;
+  const sections = panel.querySelectorAll('.asset-section, .asset-detail');
+  sections.forEach(s => s.style.display = s.style.display === 'none' ? '' : 'none');
+}
+
+function selectAsset(card) {
+  document.querySelectorAll('.asset-card').forEach(c => c.classList.remove('active'));
+  card.classList.add('active');
+  const detail = document.getElementById('asset-detail');
+  detail.classList.add('visible');
+  document.getElementById('detail-img').src = card.dataset.path;
+  document.getElementById('detail-name').textContent = card.dataset.asset;
+  document.getElementById('detail-desc').textContent = card.dataset.desc;
+  document.getElementById('detail-path').textContent = card.dataset.path;
+}
+
+// ── THEME ──
+let currentTheme = 'classic'; // 'classic' (reference style) or 'neon' (original)
+function toggleTheme() {
+  currentTheme = currentTheme === 'classic' ? 'neon' : 'classic';
+  document.getElementById('theme-toggle').textContent = 'THEME: ' + currentTheme.toUpperCase();
+}
+
+// ── AUDIO (Web Audio API – procedural, CC0) ──
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+document.addEventListener('keydown', () => audioCtx.resume(), { once: true });
+
+function playTone(freq, duration, type = 'square', vol = 0.08) {
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
+function sfxDotEat() {
+  // Quick ascending chirp
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(400, t);
+  osc.frequency.linearRampToValueAtTime(800, t + 0.04);
+  gain.gain.setValueAtTime(0.06, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(t);
+  osc.stop(t + 0.06);
+}
+
+function sfxPowerPellet() {
+  // Descending wobble
+  const t = audioCtx.currentTime;
+  for (let i = 0; i < 4; i++) {
+    playTone(600 - i * 80, 0.12, 'sine', 0.1);
+    setTimeout(() => playTone(600 - i * 80, 0.12, 'sine', 0.1), i * 80);
+  }
+}
+
+function sfxGhostEat() {
+  // Crunchy rising tone
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(200, t);
+  osc.frequency.exponentialRampToValueAtTime(1200, t + 0.15);
+  gain.gain.setValueAtTime(0.08, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(t);
+  osc.stop(t + 0.2);
+}
+
+function sfxDeath() {
+  // Descending wail
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(800, t);
+  osc.frequency.exponentialRampToValueAtTime(100, t + 0.6);
+  gain.gain.setValueAtTime(0.1, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(t);
+  osc.stop(t + 0.7);
+}
+
+function sfxLevelComplete() {
+  // Rising fanfare — 6 note arpeggio
+  const notes = [523, 659, 784, 1047, 1319, 1568]; // C5-G6
+  notes.forEach((freq, i) => {
+    setTimeout(() => playTone(freq, 0.25, 'square', 0.07), i * 120);
+    setTimeout(() => playTone(freq * 0.5, 0.25, 'triangle', 0.05), i * 120 + 40);
+  });
+}
+
+// Ghost proximity clicking — returns true if near
+let lastClickTime = 0;
+function sfxGhostProximity() {
+  const t = audioCtx.currentTime;
+  if (t - lastClickTime < 0.2) return;
+  lastClickTime = t;
+  // Short click/tick
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'square';
+  osc.frequency.value = 80;
+  gain.gain.setValueAtTime(0.04, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(t);
+  osc.stop(t + 0.03);
+}
+
+// ── DOT EAT FLASH PARTICLES ──
+let flashParticles = [];
+function spawnDotFlash(x, y) {
+  for (let i = 0; i < 4; i++) {
+    flashParticles.push({
+      x: x * TILE + TILE / 2,
+      y: y * TILE + TILE / 2,
+      vx: (Math.random() - 0.5) * 3,
+      vy: (Math.random() - 0.5) * 3,
+      life: 8,
+    });
+  }
+}
+
+// ── LEVEL COMPLETE FIREWORKS ──
+let fireworks = [];
+let levelCompleteTimer = 0;
+function spawnFirework() {
+  const cx = Math.random() * (COLS * TILE);
+  const cy = Math.random() * (ROWS * TILE * 0.6);
+  const hue = Math.random() * 360;
+  for (let i = 0; i < 20; i++) {
+    const angle = (Math.PI * 2 / 20) * i;
+    const speed = 2 + Math.random() * 2;
+    fireworks.push({
+      x: cx, y: cy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 20 + Math.random() * 10,
+      color: `hsl(${hue}, 100%, ${60 + Math.random() * 30}%)`,
+    });
+  }
+}
+
+// ── PRELOAD SPRITE IMAGES ──
+const SPRITES = {};
+const SPRITE_MANIFEST = [
+  { key: 'pacman_east', src: 'assets/pacman/pacman_east.svg' },
+  { key: 'pacman_west', src: 'assets/pacman/pacman_west.svg' },
+  { key: 'pacman_north', src: 'assets/pacman/pacman_north.svg' },
+  { key: 'pacman_south', src: 'assets/pacman/pacman_south.svg' },
+  { key: 'pacman_wall_breaker', src: 'assets/pacman/pacman_wall_breaker_fifth.svg' },
+  { key: 'ghost_blinky', src: 'assets/ghosts/ghost_blinky.svg' },
+  { key: 'ghost_pinky', src: 'assets/ghosts/ghost_pinky.svg' },
+  { key: 'ghost_inky', src: 'assets/ghosts/ghost_inky.svg' },
+  { key: 'ghost_clyde', src: 'assets/ghosts/ghost_clyde.svg' },
+  { key: 'ghost_frightened', src: 'assets/ghosts/ghost_frightened.svg' },
+  { key: 'ghost_eyes', src: 'assets/ghosts/ghost_eyes.svg' },
+  { key: 'dot', src: 'assets/items/dot_viewpoint.svg' },
+  { key: 'power_pellet', src: 'assets/items/power_pellet.svg' },
+];
+let spritesLoaded = 0;
+SPRITE_MANIFEST.forEach(({ key, src }) => {
+  const img = new Image();
+  img.onload = () => { spritesLoaded++; };
+  img.src = src;
+  SPRITES[key] = img;
+});
+
+// Sprite key for pacman based on direction
+function getPacmanSpriteKey() {
+  if (pacman.dx === 1) return 'pacman_east';
+  if (pacman.dx === -1) return 'pacman_west';
+  if (pacman.dy === -1) return 'pacman_north';
+  if (pacman.dy === 1) return 'pacman_south';
+  return 'pacman_east'; // default
+}
+
+// Sprite key for ghost
+function getGhostSpriteKey(ghost) {
+  if (ghost.eaten) return 'ghost_eyes';
+  if (ghost.frightened) return 'ghost_frightened';
+  return 'ghost_' + ghost.name;
+}
+
+// ── MAP DEFINITION ──
+// Legend: 0=void, 1=wall, 2=dot, 3=power pellet, 4=empty path, 5=ghost wall, 6=ghost door
+//
+// Layout: cross/plus shape matching the hand-drawn sketch
+//   Top section:    rows 0-8,   cols 7-19  (13 wide)
+//   Corridor:       row 9,      cols 10-16 (walls at 10,16; walkable 11-15)
+//   Middle section: rows 10-20, cols 0-26  (27 wide)
+//   Corridor:       row 21,     cols 10-16
+//   Bottom section: rows 22-30, cols 7-19  (13 wide)
+//
+const ORIGINAL_MAP = [
+  // ── TOP SECTION ──
+  // Row 0: top wall
+  [0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1,1,1,1,1,1, 0,0,0,0,0,0,0],
+  // Row 1: dots + power pellet (col 12)
+  [0,0,0,0,0,0,0, 1,2,2,2,2,3,2,2,2,2,2,2,1, 0,0,0,0,0,0,0],
+  // Row 2: two bars left (cols 9-10), filled rect right (cols 14-16)
+  [0,0,0,0,0,0,0, 1,2,1,1,2,2,2,1,1,1,2,2,1, 0,0,0,0,0,0,0],
+  // Row 3: rect continues right (cols 14-16)
+  [0,0,0,0,0,0,0, 1,2,2,2,2,2,2,1,1,1,2,2,1, 0,0,0,0,0,0,0],
+  // Row 4: dots
+  [0,0,0,0,0,0,0, 1,2,2,2,2,2,2,2,2,2,2,2,1, 0,0,0,0,0,0,0],
+  // Row 5: filled rect left (cols 9-11), bar right (cols 16-17)
+  [0,0,0,0,0,0,0, 1,2,1,1,1,2,2,2,2,1,1,2,1, 0,0,0,0,0,0,0],
+  // Row 6: rect continues left (cols 9-11)
+  [0,0,0,0,0,0,0, 1,2,1,1,1,2,2,2,2,2,2,2,1, 0,0,0,0,0,0,0],
+  // Row 7: dots
+  [0,0,0,0,0,0,0, 1,2,2,2,2,2,2,2,2,2,2,2,1, 0,0,0,0,0,0,0],
+  // Row 8: bottom wall with 5-wide opening (cols 11-15)
+  [0,0,0,0,0,0,0, 1,1,1,1,2,2,2,2,2,1,1,1,1, 0,0,0,0,0,0,0],
+
+  // ── CORRIDOR (top → middle) ──
+  // Row 9: walls at cols 10 & 16, walkable 11-15
+  [0,0,0,0,0,0,0, 0,0,0,1,2,2,2,2,2,1,0,0,0, 0,0,0,0,0,0,0],
+
+  // ── MIDDLE SECTION ──
+  // Row 10: top wall with opening at 11-15
+  [1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,1,1,1,1,1,1,1,1,1,1,1],
+  // Row 11: dots across
+  [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+  // Row 12: dots
+  [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+  // Row 13: upper bars flanking pen area (cols 2-7 left, cols 19-24 right)
+  [1,2,1,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2,2,1,1,1,1,1,1,2,1],
+  // Row 14: ghost pen top — bars + door at cols 12-14, pen walls at 11 & 15
+  [1,3,1,1,1,1,1,1,2,2,2,5,6,6,6,5,2,2,2,1,1,1,1,1,1,3,1],
+  // Row 15: ghost pen middle — portal row (cols 0 & 26 are portal openings)
+  [4,2,2,2,2,2,2,2,2,2,2,5,4,4,4,5,2,2,2,2,2,2,2,2,2,2,4],
+  // Row 16: ghost pen bottom + bars
+  [1,2,1,1,1,1,1,1,2,2,2,5,5,5,5,5,2,2,2,1,1,1,1,1,1,2,1],
+  // Row 17: lower bars
+  [1,2,1,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2,2,1,1,1,1,1,1,2,1],
+  // Row 18: dots
+  [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+  // Row 19: dots
+  [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+  // Row 20: bottom wall with opening at 11-15
+  [1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,1,1,1,1,1,1,1,1,1,1,1],
+
+  // ── CORRIDOR (middle → bottom) ──
+  // Row 21
+  [0,0,0,0,0,0,0, 0,0,0,1,2,2,2,2,2,1,0,0,0, 0,0,0,0,0,0,0],
+
+  // ── BOTTOM SECTION ──
+  // Row 22: top wall with opening at 11-15
+  [0,0,0,0,0,0,0, 1,1,1,1,2,2,2,2,2,1,1,1,1, 0,0,0,0,0,0,0],
+  // Row 23: dots
+  [0,0,0,0,0,0,0, 1,2,2,2,2,2,2,2,2,2,2,2,1, 0,0,0,0,0,0,0],
+  // Row 24: filled rect left (cols 9-10), bar right (cols 15-17)
+  [0,0,0,0,0,0,0, 1,2,1,1,2,2,2,2,1,1,1,2,1, 0,0,0,0,0,0,0],
+  // Row 25: rect continues (cols 9-10), bar continues (cols 15-17)
+  [0,0,0,0,0,0,0, 1,2,1,1,2,2,2,2,1,1,1,2,1, 0,0,0,0,0,0,0],
+  // Row 26: dots
+  [0,0,0,0,0,0,0, 1,2,2,2,2,2,2,2,2,2,2,2,1, 0,0,0,0,0,0,0],
+  // Row 27: bars (cols 11-12, cols 16-17)
+  [0,0,0,0,0,0,0, 1,2,2,2,1,1,2,2,2,1,1,2,1, 0,0,0,0,0,0,0],
+  // Row 28: dots
+  [0,0,0,0,0,0,0, 1,2,2,2,2,2,2,2,2,2,2,2,1, 0,0,0,0,0,0,0],
+  // Row 29: power pellets at corners (cols 8, 18)
+  [0,0,0,0,0,0,0, 1,3,2,2,2,2,2,2,2,2,2,3,1, 0,0,0,0,0,0,0],
+  // Row 30: bottom wall
+  [0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1,1,1,1,1,1, 0,0,0,0,0,0,0],
+];
+
+const COLS = 27;
+const ROWS = 31;
+const TILE = 20;
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+canvas.width = COLS * TILE;
+canvas.height = ROWS * TILE;
+
+// ── GAME STATE ──
+let map, score, lives, level, gameState, pacman, ghosts;
+let dotCount, dotsEaten, ghostTimer, frightenedTimer, frameCount;
+let mouthAngle = 0, mouthDir = 1;
+let lastTime = 0;
+let nextDir = null;
+
+const GHOST_COLORS = ['#FF0000', '#FFB8FF', '#00FFFF', '#FFB852'];
+
+// ── INIT ──
+function initGame() {
+  map = ORIGINAL_MAP.map(r => [...r]);
+  score = 0;
+  lives = 3;
+  level = 1;
+  frameCount = 0;
+  initRound();
+  updateHUD();
+}
+
+function initRound() {
+  dotCount = 0;
+  dotsEaten = 0;
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++)
+      if (map[r][c] === 2 || map[r][c] === 3) dotCount++;
+
+  // Pac-man starts right side of middle section
+  pacman = {
+    x: 22, y: 15,
+    dx: 0, dy: 0,
+    moving: false,
+  };
+  nextDir = null;
+
+  // Ghosts: Blinky outside pen, others inside
+  // Ghost pen interior: row 15, cols 12-14
+  // Ghost pen door: row 14, cols 12-14
+  ghosts = [
+    { x: 13, y: 13, dx: 1, dy: 0, color: GHOST_COLORS[0], name: 'blinky', mode: 'scatter', frightened: false, eaten: false, inPen: false, penTimer: 0 },
+    { x: 12, y: 15, dx: 0, dy: 0, color: GHOST_COLORS[1], name: 'pinky', mode: 'scatter', frightened: false, eaten: false, inPen: true, penTimer: 60 },
+    { x: 13, y: 15, dx: 0, dy: 0, color: GHOST_COLORS[2], name: 'inky', mode: 'scatter', frightened: false, eaten: false, inPen: true, penTimer: 180 },
+    { x: 14, y: 15, dx: 0, dy: 0, color: GHOST_COLORS[3], name: 'clyde', mode: 'scatter', frightened: false, eaten: false, inPen: true, penTimer: 300 },
+  ];
+
+  ghostTimer = 0;
+  frightenedTimer = 0;
+  mouthAngle = 0;
+}
+
+function resetAfterDeath() {
+  pacman = { x: 22, y: 15, dx: 0, dy: 0, moving: false };
+  nextDir = null;
+  ghosts[0].x = 13; ghosts[0].y = 13; ghosts[0].dx = 1; ghosts[0].dy = 0;
+  ghosts[0].frightened = false; ghosts[0].eaten = false; ghosts[0].inPen = false; ghosts[0].penTimer = 0; ghosts[0].mode = 'scatter';
+  for (let i = 1; i < 4; i++) {
+    ghosts[i].x = 11 + i; ghosts[i].y = 15; ghosts[i].dx = 0; ghosts[i].dy = 0;
+    ghosts[i].frightened = false; ghosts[i].eaten = false; ghosts[i].inPen = true; ghosts[i].penTimer = i * 120;
+    ghosts[i].mode = 'scatter';
+  }
+  ghostTimer = 0;
+  frightenedTimer = 0;
+}
+
+// ── MOVEMENT HELPERS ──
+function wrapX(x, y) {
+  if (y === 15) {
+    if (x < 0) return COLS - 1;
+    if (x >= COLS) return 0;
+  }
+  return x;
+}
+
+function isWalkable(x, y) {
+  x = wrapX(x, y);
+  if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return false;
+  const cell = map[y][x];
+  return cell !== 0 && cell !== 1 && cell !== 5 && cell !== 6;
+}
+
+function isWalkableGhost(x, y, ghost) {
+  x = wrapX(x, y);
+  if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return false;
+  const cell = map[y][x];
+  if (cell === 0 || cell === 1) return false;
+  if (cell === 5) return ghost.inPen || ghost.eaten;
+  if (cell === 6) return true;
+  return true;
+}
+
+function canGhostMove(ghost, dx, dy) {
+  return isWalkableGhost(ghost.x + dx, ghost.y + dy, ghost);
+}
+
+// ── PAC-MAN LOGIC ──
+function updatePacman() {
+  if (nextDir) {
+    if (isWalkable(pacman.x + nextDir.dx, pacman.y + nextDir.dy)) {
+      pacman.dx = nextDir.dx;
+      pacman.dy = nextDir.dy;
+      pacman.moving = true;
+      nextDir = null;
+    }
+  }
+
+  if (!pacman.moving) return;
+
+  let nx = pacman.x + pacman.dx;
+  const ny = pacman.y + pacman.dy;
+
+  // Portal wrap on row 15
+  if (ny === 15) {
+    if (nx < 0) nx = COLS - 1;
+    else if (nx >= COLS) nx = 0;
+  }
+
+  if (isWalkable(nx, ny)) {
+    pacman.x = nx;
+    pacman.y = ny;
+
+    const cell = map[pacman.y][pacman.x];
+    if (cell === 2) {
+      map[pacman.y][pacman.x] = 4;
+      score += 10;
+      dotsEaten++;
+      sfxDotEat();
+      spawnDotFlash(pacman.x, pacman.y);
+    } else if (cell === 3) {
+      map[pacman.y][pacman.x] = 4;
+      score += 50;
+      dotsEaten++;
+      sfxPowerPellet();
+      spawnDotFlash(pacman.x, pacman.y);
+      frightenedTimer = 360;
+      ghosts.forEach(g => {
+        if (!g.eaten && !g.inPen) {
+          g.frightened = true;
+          g.dx = -g.dx;
+          g.dy = -g.dy;
+        }
+      });
+    }
+
+    if (dotsEaten >= dotCount) {
+      sfxLevelComplete();
+      gameState = 'levelcomplete';
+      levelCompleteTimer = 90; // ~1.5 sec pause
+      fireworks = [];
+      return;
+    }
+    updateHUD();
+  }
+
+  mouthAngle += 0.15 * mouthDir;
+  if (mouthAngle > 0.8) mouthDir = -1;
+  if (mouthAngle < 0.05) mouthDir = 1;
+}
+
+// ── GHOST AI ──
+function distSq(x1, y1, x2, y2) {
+  return (x1 - x2) ** 2 + (y1 - y2) ** 2;
+}
+
+function getGhostTarget(ghost) {
+  if (ghost.eaten) return { x: 13, y: 15 };
+  if (ghost.frightened) return { x: Math.floor(Math.random() * COLS), y: Math.floor(Math.random() * ROWS) };
+
+  if (ghost.mode === 'scatter') {
+    switch (ghost.name) {
+      case 'blinky': return { x: COLS - 2, y: 0 };
+      case 'pinky': return { x: 1, y: 0 };
+      case 'inky': return { x: COLS - 2, y: ROWS - 1 };
+      case 'clyde': return { x: 1, y: ROWS - 1 };
+    }
+  }
+
+  switch (ghost.name) {
+    case 'blinky': return { x: pacman.x, y: pacman.y };
+    case 'pinky': return { x: pacman.x + pacman.dx * 4, y: pacman.y + pacman.dy * 4 };
+    case 'inky': {
+      const ahead = { x: pacman.x + pacman.dx * 2, y: pacman.y + pacman.dy * 2 };
+      const b = ghosts[0];
+      return { x: ahead.x + (ahead.x - b.x), y: ahead.y + (ahead.y - b.y) };
+    }
+    case 'clyde': {
+      if (distSq(ghost.x, ghost.y, pacman.x, pacman.y) > 64) return { x: pacman.x, y: pacman.y };
+      return { x: 1, y: ROWS - 1 };
+    }
+  }
+  return { x: pacman.x, y: pacman.y };
+}
+
+function updateGhosts() {
+  ghostTimer++;
+  const inChase = (ghostTimer > 420 && ghostTimer < 1620) ||
+                  (ghostTimer > 2040 && ghostTimer < 3240) ||
+                  ghostTimer > 3660;
+
+  if (frightenedTimer > 0) {
+    frightenedTimer--;
+    if (frightenedTimer <= 0) ghosts.forEach(g => g.frightened = false);
+  }
+
+  ghosts.forEach(g => {
+    if (g.inPen) {
+      g.penTimer--;
+      if (g.penTimer <= 0) {
+        g.inPen = false;
+        // Teleport above pen
+        g.x = 13; g.y = 11;
+        g.dx = Math.random() < 0.5 ? -1 : 1; g.dy = 0;
+      }
+      return;
+    }
+
+    if (g.eaten) {
+      if (g.x >= 12 && g.x <= 14 && g.y >= 14 && g.y <= 15) {
+        g.eaten = false;
+        g.frightened = false;
+        g.inPen = true;
+        g.penTimer = 60;
+        return;
+      }
+    }
+
+    if (!g.frightened && !g.eaten) {
+      const newMode = inChase ? 'chase' : 'scatter';
+      if (g.mode !== newMode) {
+        g.dx = -g.dx;
+        g.dy = -g.dy;
+        g.mode = newMode;
+      }
+    }
+
+    if (g.frightened && frameCount % 2 !== 0) return;
+
+    // Tunnel slowdown: ghosts move at half speed in the portal zone (row 15, cols 0-3 or 23-26)
+    const inTunnel = g.y === 15 && (g.x <= 3 || g.x >= 23);
+    if (inTunnel && frameCount % 2 !== 0) return;
+
+    const target = getGhostTarget(g);
+    const dirs = [
+      { dx: 0, dy: -1 }, { dx: 0, dy: 1 },
+      { dx: -1, dy: 0 }, { dx: 1, dy: 0 },
+    ];
+
+    const validDirs = dirs.filter(d => {
+      if (d.dx === -g.dx && d.dy === -g.dy) return false;
+      return canGhostMove(g, d.dx, d.dy);
+    });
+
+    if (validDirs.length === 0) {
+      if (canGhostMove(g, -g.dx, -g.dy)) {
+        g.dx = -g.dx; g.dy = -g.dy;
+        g.x += g.dx; g.y += g.dy;
+      }
+      return;
+    }
+
+    let bestDir = validDirs[0];
+    if (g.frightened && !g.eaten) {
+      bestDir = validDirs[Math.floor(Math.random() * validDirs.length)];
+    } else {
+      let bestDist = Infinity;
+      for (const d of validDirs) {
+        const dist = distSq(g.x + d.dx, g.y + d.dy, target.x, target.y);
+        if (dist < bestDist) { bestDist = dist; bestDir = d; }
+      }
+    }
+
+    g.dx = bestDir.dx; g.dy = bestDir.dy;
+    g.x += g.dx; g.y += g.dy;
+    // Portal wrap on row 15
+    if (g.y === 15) {
+      if (g.x < 0) g.x = COLS - 1;
+      else if (g.x >= COLS) g.x = 0;
+    }
+  });
+}
+
+// ── COLLISION ──
+function checkCollisions() {
+  for (const g of ghosts) {
+    if (g.inPen) continue;
+    if (g.x === pacman.x && g.y === pacman.y) {
+      if (g.frightened && !g.eaten) {
+        g.eaten = true; g.frightened = false;
+        score += 200; updateHUD();
+        sfxGhostEat();
+      } else if (!g.eaten) {
+        lives--; updateHUD();
+        sfxDeath();
+        if (lives <= 0) { gameState = 'gameover'; showOverlay('gameover'); return; }
+        resetAfterDeath();
+        return;
+      }
+    }
+  }
+}
+
+// ── RENDERING ──
+// Helper: is this cell a solid wall type?
+function isSolid(r, c) {
+  if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return true;
+  const v = map[r][c];
+  return v === 0 || v === 1 || v === 5;
+}
+
+function drawMap() {
+  if (currentTheme === 'classic') {
+    drawMapClassic();
+  } else {
+    drawMapNeon();
+  }
+}
+
+// ── CLASSIC THEME (reference sketch style — hand-drawn, white-filled walls) ──
+
+// Seeded random for consistent wobble per tile
+function seededRand(seed) {
+  let s = seed;
+  return function() { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+}
+
+// Draw a wobbly line (brush-stroke feel)
+function brushLine(x1, y1, x2, y2, seed) {
+  const rng = seededRand(seed);
+  const segs = 6;
+  ctx.beginPath();
+  ctx.moveTo(x1 + (rng() - 0.5) * 1.5, y1 + (rng() - 0.5) * 1.5);
+  for (let i = 1; i <= segs; i++) {
+    const t = i / segs;
+    const mx = x1 + (x2 - x1) * t + (rng() - 0.5) * 2.0;
+    const my = y1 + (y2 - y1) * t + (rng() - 0.5) * 2.0;
+    ctx.lineTo(mx, my);
+  }
+  ctx.stroke();
+}
+
+// Draw an organic blob (irregular circle)
+function organicDot(cx, cy, radius, seed) {
+  const rng = seededRand(seed);
+  const pts = 8;
+  ctx.beginPath();
+  for (let i = 0; i <= pts; i++) {
+    const angle = (i / pts) * Math.PI * 2;
+    const wobble = radius * (0.8 + rng() * 0.4);
+    const px = cx + Math.cos(angle) * wobble;
+    const py = cy + Math.sin(angle) * wobble;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawMapClassic() {
+  const isWalk = v => v === 2 || v === 3 || v === 4 || v === 6;
+  const getCell = (r, c) => {
+    if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return 0;
+    return map[r][c];
+  };
+
+  // Pass 1: Fill wall cells white, walkable cells black
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cell = map[r][c];
+      if (cell === 0) continue;
+      const x = c * TILE;
+      const y = r * TILE;
+
+      if (cell === 1) {
+        // White-filled wall
+        ctx.fillStyle = '#e0ddd5';
+        ctx.fillRect(x, y, TILE, TILE);
+      } else if (cell === 5) {
+        // Ghost pen wall — slightly different shade
+        ctx.fillStyle = '#d0cdc5';
+        ctx.fillRect(x, y, TILE, TILE);
+      } else {
+        // Walkable cell — black
+        ctx.fillStyle = '#0a0a0a';
+        ctx.fillRect(x, y, TILE, TILE);
+      }
+    }
+  }
+
+  // Pass 2: Draw brush-stroke outlines where walls border walkable cells
+  ctx.strokeStyle = '#f0ede5';
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cell = map[r][c];
+      if (cell !== 1 && cell !== 5) continue;
+      const x = c * TILE;
+      const y = r * TILE;
+      const seed = r * 1000 + c;
+
+      // Draw wobbly border edge on each side that faces a walkable cell
+      if (isWalk(getCell(r-1, c))) brushLine(x, y+1, x+TILE, y+1, seed + 1);
+      if (isWalk(getCell(r+1, c))) brushLine(x, y+TILE-1, x+TILE, y+TILE-1, seed + 2);
+      if (isWalk(getCell(r, c-1))) brushLine(x+1, y, x+1, y+TILE, seed + 3);
+      if (isWalk(getCell(r, c+1))) brushLine(x+TILE-1, y, x+TILE-1, y+TILE, seed + 4);
+    }
+  }
+
+  // Pass 3: Ghost door
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (map[r][c] !== 6) continue;
+      const x = c * TILE;
+      const y = r * TILE;
+      ctx.fillStyle = '#e0ddd5';
+      // Rounded bar
+      const barH = 4;
+      const barY = y + TILE/2 - barH/2;
+      ctx.beginPath();
+      ctx.roundRect(x + 1, barY, TILE - 2, barH, 2);
+      ctx.fill();
+    }
+  }
+
+  // Pass 4: Dots and power pellets (organic blobs)
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cell = map[r][c];
+      const x = c * TILE + TILE / 2;
+      const y = r * TILE + TILE / 2;
+      const seed = r * 1000 + c + 5000;
+
+      if (cell === 2) {
+        ctx.fillStyle = '#e8e4dc';
+        organicDot(x, y, 2.8, seed);
+      } else if (cell === 3) {
+        // Power pellet — larger, pulsing organic blob
+        const pulse = 0.85 + 0.15 * Math.sin(frameCount * 0.06);
+        ctx.fillStyle = '#fff';
+        organicDot(x, y, 5.5 * pulse, seed);
+      }
+    }
+  }
+}
+
+// ── NEON THEME (original style) ──
+function drawMapNeon() {
+  let tileIdx = 0;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cell = map[r][c];
+      const x = c * TILE;
+      const y = r * TILE;
+
+      if (cell === 0) continue;
+      tileIdx++;
+
+      if (cell === 1) {
+        ctx.fillStyle = '#1a1a3e';
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.font = '9px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tileIdx, x + TILE/2, y + TILE/2);
+        ctx.strokeStyle = '#3344aa';
+        ctx.lineWidth = 1.5;
+        const top = r > 0 && map[r-1][c] !== 1 && map[r-1][c] !== 0 && map[r-1][c] !== 5;
+        const bot = r < ROWS-1 && map[r+1][c] !== 1 && map[r+1][c] !== 0 && map[r+1][c] !== 5;
+        const lft = c > 0 && map[r][c-1] !== 1 && map[r][c-1] !== 0 && map[r][c-1] !== 5;
+        const rgt = c < COLS-1 && map[r][c+1] !== 1 && map[r][c+1] !== 0 && map[r][c+1] !== 5;
+        if (top) { ctx.beginPath(); ctx.moveTo(x, y+0.75); ctx.lineTo(x+TILE, y+0.75); ctx.stroke(); }
+        if (bot) { ctx.beginPath(); ctx.moveTo(x, y+TILE-0.75); ctx.lineTo(x+TILE, y+TILE-0.75); ctx.stroke(); }
+        if (lft) { ctx.beginPath(); ctx.moveTo(x+0.75, y); ctx.lineTo(x+0.75, y+TILE); ctx.stroke(); }
+        if (rgt) { ctx.beginPath(); ctx.moveTo(x+TILE-0.75, y); ctx.lineTo(x+TILE-0.75, y+TILE); ctx.stroke(); }
+      } else if (cell === 5) {
+        ctx.fillStyle = '#1a1a3e';
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.font = '9px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tileIdx, x + TILE/2, y + TILE/2);
+        ctx.strokeStyle = '#ff88aa';
+        ctx.lineWidth = 2;
+        const top = r > 0 && map[r-1][c] !== 5 && map[r-1][c] !== 1;
+        const bot = r < ROWS-1 && map[r+1][c] !== 5 && map[r+1][c] !== 1;
+        const lft = c > 0 && map[r][c-1] !== 5 && map[r][c-1] !== 1;
+        const rgt = c < COLS-1 && map[r][c+1] !== 5 && map[r][c+1] !== 1;
+        if (top) { ctx.beginPath(); ctx.moveTo(x, y+1); ctx.lineTo(x+TILE, y+1); ctx.stroke(); }
+        if (bot) { ctx.beginPath(); ctx.moveTo(x, y+TILE-1); ctx.lineTo(x+TILE, y+TILE-1); ctx.stroke(); }
+        if (lft) { ctx.beginPath(); ctx.moveTo(x+1, y); ctx.lineTo(x+1, y+TILE); ctx.stroke(); }
+        if (rgt) { ctx.beginPath(); ctx.moveTo(x+TILE-1, y); ctx.lineTo(x+TILE-1, y+TILE); ctx.stroke(); }
+      } else if (cell === 6) {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(x, y, TILE, TILE);
+        ctx.fillStyle = '#ff88aa';
+        ctx.fillRect(x, y + TILE/2 - 2, TILE, 4);
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.font = '9px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tileIdx, x + TILE/2, y + TILE/2);
+      } else {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(x, y, TILE, TILE);
+        // dev tile number
+        ctx.fillStyle = 'rgba(255,255,255,0.3)';
+        ctx.font = '9px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tileIdx, x + TILE/2, y + TILE/2);
+        if (cell === 2) {
+          ctx.fillStyle = '#ffcc66';
+          ctx.shadowColor = 'rgba(255,204,102,0.3)';
+          ctx.shadowBlur = 4;
+          ctx.beginPath();
+          ctx.arc(x + TILE/2, y + TILE/2, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        } else if (cell === 3) {
+          const pulse = 0.7 + 0.3 * Math.sin(frameCount * 0.08);
+          ctx.fillStyle = `rgba(255,255,200,${pulse})`;
+          ctx.shadowColor = 'rgba(255,255,200,0.6)';
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          ctx.arc(x + TILE/2, y + TILE/2, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+      }
+    }
+  }
+  // draw gridlines across entire canvas
+  ctx.strokeStyle = 'rgba(60,60,120,0.3)';
+  ctx.lineWidth = 0.5;
+  for (let c = 0; c <= COLS; c++) {
+    ctx.beginPath();
+    ctx.moveTo(c * TILE, 0);
+    ctx.lineTo(c * TILE, ROWS * TILE);
+    ctx.stroke();
+  }
+  for (let r = 0; r <= ROWS; r++) {
+    ctx.beginPath();
+    ctx.moveTo(0, r * TILE);
+    ctx.lineTo(COLS * TILE, r * TILE);
+    ctx.stroke();
+  }
+}
+
+// Draw an organic pac-man shape (wobbly edges, sketch feel)
+function drawPacmanOrganic(cx, cy, radius, angle, mouth) {
+  const rng = seededRand(Math.floor(frameCount / 4) * 7 + 99);
+  const startAngle = angle + mouth;
+  const endAngle = angle + Math.PI * 2 - mouth;
+  const steps = 16;
+
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const a = startAngle + (endAngle - startAngle) * t;
+    const wobble = radius * (0.92 + rng() * 0.16);
+    ctx.lineTo(cx + Math.cos(a) * wobble, cy + Math.sin(a) * wobble);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawPacman() {
+  const classic = currentTheme === 'classic';
+  const px = pacman.x * TILE;
+  const py = pacman.y * TILE;
+  const spriteKey = getPacmanSpriteKey();
+  const sprite = SPRITES[spriteKey];
+
+  if (!classic && sprite && sprite.complete && sprite.naturalWidth > 0) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,215,0,0.5)'; ctx.shadowBlur = 10;
+    const chomp = pacman.moving ? (1 - mouthAngle * 0.15) : 1;
+    const cx = px + TILE / 2;
+    const cy = py + TILE / 2;
+    ctx.translate(cx, cy);
+    if (pacman.dx !== 0) {
+      ctx.scale(chomp, 1 + (1 - chomp) * 0.3);
+    } else if (pacman.dy !== 0) {
+      ctx.scale(1 + (1 - chomp) * 0.3, chomp);
+    }
+    ctx.drawImage(sprite, -TILE/2, -TILE/2, TILE, TILE);
+    ctx.restore();
+  } else {
+    const x = px + TILE/2;
+    const y = py + TILE/2;
+    const r = TILE/2 - 2;
+    let angle = 0;
+    if (pacman.dx === 1) angle = 0;
+    else if (pacman.dx === -1) angle = Math.PI;
+    else if (pacman.dy === -1) angle = -Math.PI/2;
+    else if (pacman.dy === 1) angle = Math.PI/2;
+    const mouth = pacman.moving ? mouthAngle : 0.25;
+
+    if (classic) {
+      ctx.fillStyle = '#e8e4dc';
+      drawPacmanOrganic(x, y, r, angle, mouth);
+      // Eye — small dark dot, placed well above the mouth line
+      const eyeDist = r * 0.55;
+      const eyeAngle = angle - 1.1;
+      ctx.fillStyle = '#0a0a0a';
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(eyeAngle) * eyeDist, y + Math.sin(eyeAngle) * eyeDist, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#FFD700';
+      ctx.shadowColor = 'rgba(255,215,0,0.5)'; ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.arc(x, y, r, angle + mouth, angle + Math.PI * 2 - mouth);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  }
+}
+
+// Draw organic ghost body (wobbly outline, sketch feel)
+function drawGhostOrganic(cx, cy, r, ghost) {
+  const rng = seededRand(ghost.name.charCodeAt(0) * 100 + Math.floor(frameCount / 4));
+  const steps = 12;
+
+  ctx.beginPath();
+  // Wobbly dome top (semicircle)
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const a = Math.PI + t * Math.PI;
+    const wobble = r * (0.9 + rng() * 0.2);
+    const px = cx + Math.cos(a) * wobble;
+    const py = cy - 2 + Math.sin(a) * wobble;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  // Wobbly bottom tentacles
+  const baseY = cy + r - 2;
+  const tentacles = 4;
+  const tentW = (r * 2) / tentacles;
+  for (let i = 0; i < tentacles; i++) {
+    const tx = cx + r - i * tentW;
+    const tipY = baseY + (i % 2 === 0 ? 3 : -1) + (rng() - 0.5) * 2;
+    ctx.lineTo(tx - tentW * 0.5, tipY);
+    ctx.lineTo(tx - tentW, baseY + (rng() - 0.5) * 1.5);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawGhost(ghost) {
+  const classic = currentTheme === 'classic';
+  const alpha = (ghost.inPen && ghost.penTimer > 0) ? 0.4 : 1;
+  const px = ghost.x * TILE;
+  const py = ghost.y * TILE;
+  const spriteKey = getGhostSpriteKey(ghost);
+  const sprite = SPRITES[spriteKey];
+
+  ctx.globalAlpha = alpha;
+
+  if (!classic && sprite && sprite.complete && sprite.naturalWidth > 0) {
+    ctx.save();
+    if (ghost.frightened && frightenedTimer < 120 && Math.floor(frameCount / 10) % 2 === 0) {
+      ctx.filter = 'brightness(2) saturate(0)';
+    }
+    ctx.shadowColor = ghost.frightened ? 'rgba(34,68,221,0.5)' : ghost.color;
+    ctx.shadowBlur = 6;
+    const bob = Math.sin(frameCount * 0.12 + ghost.name.charCodeAt(0)) * 1.5;
+    ctx.drawImage(sprite, px, py + bob, TILE, TILE);
+    ctx.restore();
+  } else {
+    const x = px + TILE/2;
+    const y = py + TILE/2;
+    const r = TILE/2 - 2;
+
+    if (ghost.eaten) {
+      drawGhostEyes(x, y, r, ghost);
+      ctx.globalAlpha = 1;
+      return;
+    }
+
+    if (classic) {
+      // Organic white ghost
+      let fillColor;
+      if (ghost.frightened) {
+        fillColor = (frightenedTimer < 120 && Math.floor(frameCount / 10) % 2 === 0) ? '#555' : '#999';
+      } else {
+        fillColor = '#e8e4dc';
+      }
+      ctx.fillStyle = fillColor;
+      drawGhostOrganic(x, y, r, ghost);
+      // Eyes — dark dots
+      const ox = ghost.dx * 1.5, oy = ghost.dy * 1.5;
+      ctx.fillStyle = '#0a0a0a';
+      ctx.beginPath(); ctx.arc(x - 3.5 + ox, y - 3 + oy, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + 3.5 + ox, y - 3 + oy, 2.2, 0, Math.PI * 2); ctx.fill();
+    } else {
+      let color;
+      if (ghost.frightened) {
+        color = (frightenedTimer < 120 && Math.floor(frameCount / 10) % 2 === 0) ? '#FFFFFF' : '#2244DD';
+      } else {
+        color = ghost.color;
+      }
+      ctx.fillStyle = color;
+      ctx.shadowColor = color; ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(x, y - 2, r, Math.PI, 0);
+      ctx.lineTo(x + r, y + r - 2);
+      const wave = Math.sin(frameCount * 0.15) * 2;
+      const segW = (r * 2) / 3;
+      for (let i = 3; i > 0; i--) {
+        const sx = x + r - (3 - i) * segW;
+        const sy = y + r - 2 + ((i % 2 === 0) ? wave : -wave);
+        ctx.quadraticCurveTo(sx - segW/2, sy + (i % 2 === 0 ? -4 : 4), sx - segW, y + r - 2);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      drawGhostEyes(x, y, r, ghost);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawGhostEyes(x, y, r, ghost) {
+  const ox = ghost.dx * 2, oy = ghost.dy * 2;
+  ctx.fillStyle = '#FFF';
+  ctx.beginPath(); ctx.ellipse(x - 4, y - 4, 3.5, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + 4, y - 4, 3.5, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = (ghost.frightened && !ghost.eaten) ? '#FF0000' : '#2222AA';
+  ctx.beginPath(); ctx.arc(x - 4 + ox, y - 4 + oy, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 4 + ox, y - 4 + oy, 2, 0, Math.PI * 2); ctx.fill();
+}
+
+// ── HUD ──
+function updateHUD() {
+  document.getElementById('score').textContent = score;
+  document.getElementById('level').textContent = level;
+  const livesEl = document.getElementById('lives');
+  livesEl.innerHTML = '';
+  for (let i = 0; i < lives; i++) {
+    const icon = document.createElement('div');
+    icon.className = 'life-icon';
+    livesEl.appendChild(icon);
+  }
+}
+
+// ── OVERLAY ──
+function showOverlay(type) {
+  const overlay = document.getElementById('overlay');
+  overlay.classList.remove('hidden');
+  if (type === 'start') {
+    overlay.innerHTML = '<h1>ALEFMAN</h1><div class="subtitle">A MAZE OF LETTERS</div><div class="prompt">PRESS ANY KEY TO START</div>';
+  } else {
+    overlay.innerHTML = '<div class="game-over-text">GAME OVER</div><div class="final-score">SCORE: ' + score + '</div><div class="prompt">PRESS ANY KEY TO RESTART</div>';
+  }
+}
+
+function hideOverlay() {
+  document.getElementById('overlay').classList.add('hidden');
+}
+
+// ── INPUT ──
+document.addEventListener('keydown', (e) => {
+  if (gameState === 'start' || gameState === 'gameover') {
+    gameState = 'playing';
+    initGame();
+    hideOverlay();
+    return;
+  }
+  switch (e.key) {
+    case 'ArrowUp': case 'w': case 'W':
+      nextDir = { dx: 0, dy: -1 };
+      if (!pacman.moving) { pacman.dy = -1; pacman.dx = 0; pacman.moving = true; }
+      e.preventDefault(); break;
+    case 'ArrowDown': case 's': case 'S':
+      nextDir = { dx: 0, dy: 1 };
+      if (!pacman.moving) { pacman.dy = 1; pacman.dx = 0; pacman.moving = true; }
+      e.preventDefault(); break;
+    case 'ArrowLeft': case 'a': case 'A':
+      nextDir = { dx: -1, dy: 0 };
+      if (!pacman.moving) { pacman.dx = -1; pacman.dy = 0; pacman.moving = true; }
+      e.preventDefault(); break;
+    case 'ArrowRight': case 'd': case 'D':
+      nextDir = { dx: 1, dy: 0 };
+      if (!pacman.moving) { pacman.dx = 1; pacman.dy = 0; pacman.moving = true; }
+      e.preventDefault(); break;
+  }
+});
+
+function mobileDir(dx, dy) {
+  if (gameState !== 'playing') { gameState = 'playing'; initGame(); hideOverlay(); return; }
+  nextDir = { dx, dy };
+  if (!pacman.moving) { pacman.dx = dx; pacman.dy = dy; pacman.moving = true; }
+}
+
+// ── GAME LOOP ──
+function drawFlashParticles() {
+  flashParticles = flashParticles.filter(p => p.life > 0);
+  flashParticles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life--;
+    const alpha = p.life / 8;
+    ctx.fillStyle = `rgba(255,255,200,${alpha})`;
+    ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
+  });
+}
+
+function drawFireworks() {
+  fireworks = fireworks.filter(p => p.life > 0);
+  fireworks.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.05; // gravity
+    p.life--;
+    const alpha = p.life / 30;
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = alpha;
+    ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+  });
+  ctx.globalAlpha = 1;
+}
+
+function checkGhostProximity() {
+  for (const g of ghosts) {
+    if (g.inPen || g.eaten || g.frightened) continue;
+    const dist = Math.abs(g.x - pacman.x) + Math.abs(g.y - pacman.y);
+    if (dist <= 4) {
+      sfxGhostProximity();
+      return;
+    }
+  }
+}
+
+function gameLoop(timestamp) {
+  requestAnimationFrame(gameLoop);
+  if (timestamp - lastTime < 120) return;
+  lastTime = timestamp;
+
+  // Level complete state: fireworks + pause then advance
+  if (gameState === 'levelcomplete') {
+    frameCount++;
+    levelCompleteTimer--;
+    if (frameCount % 5 === 0) spawnFirework();
+    // Flash maze walls blue/white
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    drawMap();
+    // Wall flash overlay
+    const flash = Math.floor(frameCount / 6) % 2 === 0;
+    if (flash) {
+      ctx.fillStyle = 'rgba(100,150,255,0.08)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    drawFireworks();
+    if (levelCompleteTimer <= 0) {
+      level++;
+      map = ORIGINAL_MAP.map(r => [...r]);
+      initRound();
+      updateHUD();
+      gameState = 'playing';
+      fireworks = [];
+    }
+    return;
+  }
+
+  if (gameState !== 'playing') return;
+  frameCount++;
+  updatePacman();
+  updateGhosts();
+  checkCollisions();
+  checkGhostProximity();
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  drawMap();
+  ghosts.forEach(drawGhost);
+  drawPacman();
+  drawFlashParticles();
+}
+
+// ── START ──
+gameState = 'start';
+initGame();
+showOverlay('start');
+ctx.fillStyle = '#000';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+drawMap();
+ghosts.forEach(drawGhost);
+drawPacman();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>

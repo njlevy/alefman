@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- כדור פלא - Wonder ball / power pellet -->
+  <circle cx="16" cy="16" r="8" fill="#ffffc8" opacity="0.9"/>
+  <circle cx="16" cy="16" r="10" fill="none" stroke="#ffffc8" stroke-width="1" opacity="0.4"/>
+  <circle cx="16" cy="16" r="12" fill="none" stroke="#ffffc8" stroke-width="0.5" opacity="0.2"/>
+  <!-- Inner glow -->
+  <circle cx="14" cy="14" r="3" fill="#FFF" opacity="0.3"/>
+</svg>
